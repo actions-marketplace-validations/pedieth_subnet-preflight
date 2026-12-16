@@ -25,7 +25,7 @@ from .bonds import copy_profit, render_dividends_markdown, simulate_epochs
 from .chain import ChainDecodeError, fetch_neurons, scenario_from_neurons
 from .checks import ConfigError, evaluate, exit_code_for
 from .compare import compare_scenarios, render_compare_markdown
-from .pages import render_pages_html
+from .pages import render_index_html, render_pages_html
 from .report import render_html, render_markdown
 from .rpc import ENDPOINTS, RpcError, call, fetch_subnet_payload, parse_header, probe_endpoint
 from .simulate import ScenarioError, run_scenario
@@ -167,13 +167,33 @@ def cmd_compare(args):
 
 
 def cmd_pages(args):
-    scenario = _load_json(args.scenario)
-    page = render_pages_html(scenario, run_stress(scenario))
-    if args.html:
-        with open(args.html, "w", encoding="utf-8") as handle:
-            handle.write(page)
+    scenarios = [_load_json(path) for path in args.scenario]
+    if len(scenarios) == 1:
+        page = render_pages_html(scenarios[0], run_stress(scenarios[0]))
+        pages = [(args.html, page)]
     else:
-        print(page)
+        import os
+        if not args.html:
+            raise ScenarioError("multi-subnet pages need --html for the index path")
+        netuids = [(sc.get("source") or {}).get("netuid") if isinstance(sc.get("source"), dict) else None for sc in scenarios]
+        if len(set(netuids)) != len(netuids):
+            raise ScenarioError("duplicate netuid in multi-subnet pages")
+        base = os.path.dirname(args.html)
+        pages = [(args.html, render_index_html(scenarios))]
+        for scenario in scenarios:
+            netuid = (scenario.get("source") or {}).get("netuid", "x")
+            pages.append((os.path.join(base, f"netuid-{netuid}.html"),
+                          render_pages_html(scenario, run_stress(scenario))))
+    for path, page in pages:
+        if path:
+            import os
+            parent = os.path.dirname(path)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(page)
+        else:
+            print(page)
     return 0
 
 
@@ -306,7 +326,7 @@ def build_parser():
     p.set_defaults(func=cmd_compare)
 
     p = sub.add_parser("pages", help="static HTML dashboard with stress charts")
-    p.add_argument("scenario")
+    p.add_argument("scenario", nargs="+", help="one scenario, or several for a multi-subnet index")
     p.add_argument("--html")
     p.set_defaults(func=cmd_pages)
 

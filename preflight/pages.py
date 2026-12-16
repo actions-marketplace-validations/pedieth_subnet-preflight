@@ -35,7 +35,15 @@ font-weight:700;border:1px solid var(--line);white-space:nowrap}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0 8px}
 .tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
 .tile-num{display:block;font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
-.tile-label{color:var(--muted);font-size:13px}
+.tile-label{color:var(--muted);font-size:13px}.tile-note{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+header.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:20px}
+.brand{font-weight:700;font-size:18px}.tagline{color:var(--muted);font-size:14px}
+.btn{display:inline-block;padding:6px 14px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;font-size:14px;margin-left:8px}
+.headline{font-size:20px;font-weight:700;line-height:1.35;margin:18px 0 6px}
+footer{border-top:1px solid var(--line);margin-top:40px;padding-top:14px;color:var(--muted);font-size:13px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;color:var(--ink);text-decoration:none}
+.num,.tile-num,.stress-nums,td,th{font-variant-numeric:tabular-nums}
 @media (max-width:600px){.tiles{grid-template-columns:repeat(2,1fr)}}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -201,24 +209,50 @@ def render_pages_html(scenario, stress):
     verdict = gate["verdict"]
     tiles = "".join(
         f"<div class='tile'><span class='tile-num'>{_esc(value)}</span>"
-        f"<span class='tile-label'>{label}</span></div>"
-        for value, label in (
-            (len(result["validators"]), "Validators"),
-            (len(result["miners"]), "Miners"),
-            (len(clusters), "Copy clusters"),
-            (f"{result['hhi']:.3f}", "HHI"),
+        f"<span class='tile-label'>{label}</span>"
+        f"<span class='tile-note'>{note}</span></div>"
+        for value, label, note in (
+            (len(result["validators"]), "Validators", "stake holders scoring miners"),
+            (len(result["miners"]), "Miners", "uids that can earn incentive"),
+            (len(clusters), "Copy clusters", "groups with near identical weights"),
+            (f"{result['hhi']:.3f}", "HHI", "incentive concentration, 1 means one miner takes all"),
         )
     )
+    top = max(result["miners"], key=lambda m: m["incentive"], default=None)
+    headline = ""
+    if top and top["incentive"] > 0:
+        dead = next((v for v in stress.get("variants", []) if v.get("code") == "dead_miner"), None)
+        shift = ""
+        if dead:
+            base = {m["uid"]: m["incentive"] for m in stress["baseline"]["miners"]}
+            moved = sum(max(0.0, m["incentive"] - base[m["uid"]]) for m in dead["miners"]) * 100
+            shift = f" Removing the top earner shifts {moved:.0f} points of incentive."
+        headline = (f"<p class='headline'>Miner {_esc(top['uid'])} takes "
+                    f"{top['incentive'] * 100:.1f}% of incentive.{shift}</p>")
+
     parts = [
         "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width,initial-scale=1'>",
         "<title>Subnet Preflight dashboard</title>",
+        "<meta name='description' content='Pre-launch testing for Bittensor subnets: live incentive simulation, copy clusters and stress tests.'>",
+        "<meta property='og:title' content='Subnet Preflight'>",
+        "<meta property='og:description' content='Pre-launch testing for Bittensor subnets.'>",
+        "<meta property='og:image' content='https://pedieth.github.io/subnet-preflight/social-preview.png'>",
+        "<link rel='icon' href='https://github.com/pedieth/subnet-preflight/raw/main/logo.png'>",
         f"<style>{_CSS}</style></head><body><main>",
+        "<header class='top'><div><div class='brand'>Subnet Preflight</div>"
+        "<div class='tagline'>Pre-launch testing for Bittensor subnets</div></div>"
+        "<nav><a class='btn' href='https://github.com/pedieth/subnet-preflight'>GitHub</a>"
+        "<a class='btn' href='https://github.com/pedieth/subnet-preflight#use-the-gate-in-your-ci'>Use in CI</a></nav></header>",
         "<h1>Subnet Preflight dashboard</h1>",
         f"<p class='sub'>{_esc(result['name'])}. Gini {_esc(round(result['gini'], 3))}, "
         f"{len(result['copy_flags'])} near-identical validator pair(s).</p>",
         f"<p><span class='verdict {_esc(verdict)}'>{_esc(verdict.upper())}</span></p>",
+        headline,
         f"<div class='tiles'>{tiles}</div>",
+        f"<p class='sub'>Gini {result['gini']:.3f} measures incentive inequality: "
+        "0 means every miner earns the same, 1 means one miner earns everything. "
+        "HHI measures concentration the same way for the top earners.</p>",
     ]
     check_items = "".join(
         f"<li><span class='pill {_esc(c['status'])}'>"
@@ -308,8 +342,56 @@ def render_pages_html(scenario, stress):
             "validators by dividend share.</p>"
         )
     parts.append(
-        "<p class='sub'>Read only simulation. Incentives and dividends are "
-        "normalized shares, not token amounts.</p>"
+        "<footer>Updated daily from live chain data. "
+        "<a href='https://github.com/pedieth/subnet-preflight'>Repository</a> - "
+        "MIT license - read-only, no wallet. Incentives and dividends are "
+        "normalized shares, not token amounts.</footer>"
     )
     parts.append("</main></body></html>")
     return "".join(parts)
+
+
+def render_index_html(scenarios):
+    """Multi-subnet index: one card per scenario linking to its page."""
+    cards = []
+    for scenario in scenarios:
+        result = run_scenario(scenario)
+        source = scenario.get("source")
+        if source is None:
+            source = {}
+        if not isinstance(source, dict):
+            raise ScenarioError("scenario source must be an object")
+        netuid = source.get("netuid")
+        if not isinstance(netuid, int) or isinstance(netuid, bool):
+            raise ScenarioError("multi-subnet pages need an integer source.netuid per scenario")
+        verdict = evaluate(simulation=result)["verdict"]
+        top = max((m["incentive"] for m in result["miners"]), default=0)
+        cards.append(
+            f"<a class='card' href='netuid-{_esc(netuid)}.html'>"
+            f"<div class='brand'>Subnet {_esc(netuid)}</div>"
+            f"<p><span class='verdict {_esc(verdict)}'>{_esc(verdict.upper())}</span></p>"
+            f"<p class='sub'>{len(result['validators'])} validators, "
+            f"{len(result['miners'])} miners, top miner {top * 100:.1f}% "
+            f"of incentive, HHI {result['hhi']:.3f}.</p></a>"
+        )
+    return (
+        "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<title>Subnet Preflight</title>"
+        "<meta name='description' content='Pre-launch testing for Bittensor subnets.'>"
+        "<meta property='og:image' content='https://pedieth.github.io/subnet-preflight/social-preview.png'>"
+        "<link rel='icon' href='https://github.com/pedieth/subnet-preflight/raw/main/logo.png'>"
+        f"<style>{_CSS}</style></head><body><main>"
+        "<header class='top'><div><div class='brand'>Subnet Preflight</div>"
+        "<div class='tagline'>Pre-launch testing for Bittensor subnets</div></div>"
+        "<nav><a class='btn' href='https://github.com/pedieth/subnet-preflight'>GitHub</a>"
+        "<a class='btn' href='https://github.com/pedieth/subnet-preflight#use-the-gate-in-your-ci'>Use in CI</a></nav></header>"
+        "<h1>Live subnets</h1>"
+        "<p class='sub'>Daily verdict per subnet from live chain data. "
+        "Pick one for copy clusters, stress tests and dividends.</p>"
+        f"<div class='cards'>{''.join(cards)}</div>"
+        "<footer>Updated daily from live chain data. "
+        "<a href='https://github.com/pedieth/subnet-preflight'>Repository</a> - "
+        "MIT license - read-only, no wallet.</footer>"
+        "</main></body></html>"
+    )
