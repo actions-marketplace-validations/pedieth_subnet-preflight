@@ -2,11 +2,22 @@
 
 # Subnet Preflight
 
+[![CI](https://github.com/pedieth/subnet-preflight/actions/workflows/ci.yml/badge.svg)](https://github.com/pedieth/subnet-preflight/actions/workflows/ci.yml)
+[![Pages](https://github.com/pedieth/subnet-preflight/actions/workflows/pages.yml/badge.svg)](https://pedieth.github.io/subnet-preflight/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)
+![zero dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)
+
+
 Testing and monitoring for Bittensor subnet developers, built for the 2026 Bittensor Global Hackathon, Developer Tools and Infrastructure track.
 
 Most subnet tooling shows you what already happened on chain. Preflight answers the earlier question: will this validator and miner setup behave before you spend registration cost and an epoch finding out. It simulates incentive outcomes from a scenario file, probes the public Subtensor endpoints your code depends on, fingerprints subnet state so changes between epochs are visible, and folds all of it into one CI gate with exit codes.
 
 Read only by design. No wallet, no keys, no transactions, no API key, no third party service. Python 3.10 or newer and the standard library are the whole dependency list.
+
+[![Subnet Preflight dashboard](dashboard.png)](https://pedieth.github.io/subnet-preflight/)
+
+Live dashboard, rebuilt daily from chain data: https://pedieth.github.io/subnet-preflight/
 
 ## Judge quick start
 
@@ -77,7 +88,7 @@ Dashboards for subnet health already exist, including several entries in this ha
 
 ## Tests
 
-116 tests, standard library only, including seeded invariant fuzzing over 300 random weight matrices, 200 kappa sweeps, and 120 bond scenarios: incentives stay non-negative and sum to one or zero, clipped weights never exceed consensus, consensus never rises as kappa rises, bond columns never exceed one, and dividend shares stay within one per epoch. Malformed chain payloads, scenarios, and configs fail with named errors, never tracebacks.
+135 tests, standard library only, including seeded invariant fuzzing over 300 random weight matrices, 200 kappa sweeps, and 120 bond scenarios: incentives stay non-negative and sum to one or zero, clipped weights never exceed consensus, consensus never rises as kappa rises, bond columns never exceed one, and dividend shares stay within one per epoch. Malformed chain payloads, scenarios, and configs fail with named errors, never tracebacks.
 
 ```bash
 python3 -m unittest discover -s tests
@@ -92,7 +103,6 @@ python3 tools/check-text.py README.md PITCH.md DEMO.md
 - `examples/` healthy and copycat scenarios, gate config, captured live snapshot and gate run
 - `PITCH.md` the written pitch and go to market summary
 - `DEMO.md` the recorded demo script, screen by screen
-- `PLAN.md` the dated plan to the 19 January 2027 deadline
 
 ## License
 

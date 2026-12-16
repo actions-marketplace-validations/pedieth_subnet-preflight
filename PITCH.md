@@ -21,7 +21,7 @@ One zero dependency Python tool with one contract: exit 0 pass, 1 warn, 2 fail.
 - Compare: old against new scoring, miner winners and losers, posted as a pull request comment by the Action.
 - Pages dashboard: static HTML with stress charts, rebuilt daily from live data by a scheduled workflow.
 
-Verified live on 16 December 2026 against the finney endpoint at block 9734603 and rising, 134 peers, runtime spec 507. 116 tests pass, including invariant fuzzing over 300 seeded scenarios, 200 kappa sweeps, and 120 bond scenarios, and CI tests the GitHub Action itself.
+Verified live on 16 December 2026 against the finney endpoint at block 9734603 and rising, 134 peers, runtime spec 507. 135 tests pass, including invariant fuzzing over 300 seeded scenarios, 200 kappa sweeps, and 120 bond scenarios, and CI tests the GitHub Action itself.
 
 ## Who it serves and how it spreads
 

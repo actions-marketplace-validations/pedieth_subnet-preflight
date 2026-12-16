@@ -5,7 +5,7 @@ Screen recording only, terminal and one browser tab. Target three minutes. Recor
 ## Shot list
 
 1. 0:00 to 0:20, the problem. Terminal in the repo root. Say: subnet developers learn whether their incentive design works after registration and an epoch. Preflight tests it before launch, in CI, with exit codes.
-2. 0:20 to 0:50, tests first. Run the unit test command. Show 116 tests passing, and name the invariant fuzzing over 300 random scenarios.
+2. 0:20 to 0:50, tests first. Run the unit test command. Show 135 tests passing, and name the invariant fuzzing over 300 random scenarios.
 3. 0:50 to 1:20, simulation catches faults. Run the copycat scenario. Point at the copy flag for validators 0 and 2, the dead miner warning, and the incentive split. Say: this is the failure a dashboard would show you next week; here it is a failing test today.
 4. 1:20 to 2:00, stress, the strongest part. Run stress on the healthy scenario with markdown output. It builds the whale, dead miner, and copycat variants automatically and shows each miner incentive delta against the baseline. Point at the dead miner dropping to zero and the whale shifting earnings. Say: one command answers whether the setup survives a whale, a dead miner, or a copycat, before any of them cost real stake.
 5. 2:00 to 2:25, live chain scenario, the killer shot. Build a scenario from netuid 1 and simulate it. Show 256 neurons, 11 validators, and the copy flags between near identical validators on a live subnet today. Say: at block 9734742 this simulator matched real chain incentive on subnet 1 with 256/256 agreement, the same 4 earners and the same 252 zero incentive uids. That answers the first judge question, whether the simulation can be trusted.

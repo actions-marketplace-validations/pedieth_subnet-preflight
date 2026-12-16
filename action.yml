@@ -1,5 +1,8 @@
 name: Subnet Preflight gate
 description: Probe a Subtensor endpoint and simulate a subnet scenario, verdict as exit code 0 pass, 1 warn, 2 fail. Optionally compare two scenarios and comment the result on a pull request.
+branding:
+  icon: check-circle
+  color: green
 inputs:
   scenario:
     description: Path to the scenario JSON file in your repository. Empty skips the gate, for compare only use.
