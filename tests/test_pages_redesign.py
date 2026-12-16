@@ -70,7 +70,9 @@ class PagesRedesignTests(unittest.TestCase):
         self.assertNotIn("2026-12-16T11:37", self.html)
 
     def test_stress_uses_html_bars_not_svg(self):
-        self.assertNotIn("<svg", self.html)
+        # SVG is only the two theme toggle icons in the header.
+        self.assertEqual(self.html.count("<svg"), 2)
+        self.assertNotIn("<svg", self.html.split("</header>", 1)[1])
         self.assertIn("class='stress-row'", self.html)
         self.assertIn("font-size:14px", self.html)
         self.assertIn("Stress: Dead miner", self.html)

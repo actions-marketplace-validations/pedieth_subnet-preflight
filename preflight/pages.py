@@ -1,4 +1,7 @@
-"""GitHub Pages style dashboard: one static HTML file, no scripts.
+"""GitHub Pages style dashboard: one static HTML file.
+
+The only script is a tiny theme toggle: light and dark, defaulting to
+the system preference, with the reader choice kept in localStorage.
 
 Layout answers the judge question in the first screen: verdict badge
 and four number tiles, then copy clusters (pairs collapsed by union
@@ -39,6 +42,21 @@ font-weight:700;border:1px solid var(--line);white-space:nowrap}
 header.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:20px}
 .brand{font-weight:700;font-size:18px}.tagline{color:var(--muted);font-size:14px}
 .btn{display:inline-block;padding:6px 14px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;font-size:14px;margin-left:8px}
+header.top nav{display:flex;align-items:center;flex-wrap:wrap}
+.theme-toggle{width:36px;height:36px;margin-left:8px;padding:0;display:inline-flex;
+align-items:center;justify-content:center;border:1px solid var(--line);
+border-radius:999px;background:var(--panel);color:var(--ink);cursor:pointer;
+transition:border-color .2s ease,color .2s ease,transform .2s ease}
+.theme-toggle:hover{border-color:var(--accent);color:var(--accent);transform:translateY(-1px)}
+.theme-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.theme-toggle svg{width:17px;height:17px;fill:none;stroke:currentColor;
+stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.theme-toggle .sun{display:none}
+:root[data-theme='dark'] .theme-toggle .sun{display:block}
+:root[data-theme='dark'] .theme-toggle .moon{display:none}
+@media (prefers-reduced-motion:reduce){.theme-toggle{transition:none}}
+body{transition:background-color .2s ease,color .2s ease}
+@media (prefers-reduced-motion:reduce){body{transition:none}}
 .headline{font-size:20px;font-weight:700;line-height:1.35;margin:18px 0 6px}
 footer{border-top:1px solid var(--line);margin-top:40px;padding-top:14px;color:var(--muted);font-size:13px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
@@ -69,15 +87,76 @@ font-size:14px;padding:6px 0;border-bottom:1px solid var(--line)}
 .stress-nums{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .delta{font-weight:700;font-variant-numeric:tabular-nums}
 .delta.pos{color:var(--accent)}.delta.neg{color:var(--fail)}.delta.flat{color:var(--muted)}
-@media (prefers-color-scheme:dark){:root{--ink:#ececec;--muted:#a8a8a8;--line:#3a3a3a;
+:root[data-theme='light']{color-scheme:light}
+:root[data-theme='dark']{color-scheme:dark;--ink:#ececec;--muted:#a8a8a8;--line:#3a3a3a;
 --bg:#141414;--panel:#222222;--accent:#3ec9a7;--highlight:#3a3216;--warn:#e3b341;--fail:#ff7b72}
-.bar i.whale{background:#ff7b72}.bar i.dead_miner{background:#d29922}
-.bar i.copycat{background:#a371f7}}
+:root[data-theme='dark'] .bar i.whale{background:#ff7b72}
+:root[data-theme='dark'] .bar i.dead_miner{background:#d29922}
+:root[data-theme='dark'] .bar i.copycat{background:#a371f7}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){color-scheme:dark;--ink:#ececec;--muted:#a8a8a8;--line:#3a3a3a;
+--bg:#141414;--panel:#222222;--accent:#3ec9a7;--highlight:#3a3216;--warn:#e3b341;--fail:#ff7b72}
+:root:not([data-theme]) .bar i.whale{background:#ff7b72}
+:root:not([data-theme]) .bar i.dead_miner{background:#d29922}
+:root:not([data-theme]) .bar i.copycat{background:#a371f7}
+:root:not([data-theme]) .theme-toggle .sun{display:block}
+:root:not([data-theme]) .theme-toggle .moon{display:none}}
 """
 
 _VARIANT_COLORS = {"whale": "#b3261e", "dead_miner": "#9a6700", "copycat": "#6a4fc4"}
 _VARIANT_TITLES = {"whale": "Whale", "dead_miner": "Dead miner", "copycat": "Copycat"}
 _STRESS_LIMIT = 20
+
+
+_THEME_HEAD_JS = (
+    "<script>(function(){var t=null;"
+    "try{t=localStorage.getItem('subnet-preflight-theme')}catch(e){}"
+    "if(t!=='light'&&t!=='dark'){"
+    "t=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches"
+    "?'dark':'light'}"
+    "document.documentElement.setAttribute('data-theme',t)})();</script>"
+)
+
+_THEME_JS = (
+    "<script>(function(){"
+    "var b=document.querySelector('.theme-toggle');if(!b)return;"
+    "function label(){var dark=document.documentElement"
+    ".getAttribute('data-theme')==='dark';"
+    "b.setAttribute('aria-label',dark?'Switch to light theme'"
+    ":'Switch to dark theme');"
+    "b.title=dark?'Light theme':'Dark theme'}"
+    "label();"
+    "b.addEventListener('click',function(){"
+    "var next=document.documentElement.getAttribute('data-theme')==='dark'"
+    "?'light':'dark';"
+    "document.documentElement.setAttribute('data-theme',next);"
+    "try{localStorage.setItem('subnet-preflight-theme',next)}catch(e){}"
+    "label()})})();</script>"
+)
+
+_MOON_SVG = (
+    "<svg class='moon' viewBox='0 0 24 24' aria-hidden='true'>"
+    "<path d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/></svg>"
+)
+_SUN_SVG = (
+    "<svg class='sun' viewBox='0 0 24 24' aria-hidden='true'>"
+    "<circle cx='12' cy='12' r='4'/>"
+    "<path d='M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4"
+    "M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/></svg>"
+)
+
+
+def _header():
+    """Brand left; GitHub, Use in CI and the small theme toggle right."""
+    return (
+        "<header class='top'><div><div class='brand'>Subnet Preflight</div>"
+        "<div class='tagline'>Pre-launch testing for Bittensor subnets</div></div>"
+        "<nav><a class='btn' href='https://github.com/pedieth/subnet-preflight'>GitHub</a>"
+        "<a class='btn' href='https://github.com/pedieth/subnet-preflight#use-the-gate-in-your-ci'>Use in CI</a>"
+        "<button type='button' class='theme-toggle' "
+        "aria-label='Switch to dark theme' title='Dark theme'>"
+        + _MOON_SVG + _SUN_SVG + "</button></nav></header>"
+    )
+
 
 
 def _esc(value):
@@ -239,11 +318,8 @@ def render_pages_html(scenario, stress):
         "<meta property='og:description' content='Pre-launch testing for Bittensor subnets.'>",
         "<meta property='og:image' content='https://pedieth.github.io/subnet-preflight/social-preview.png'>",
         "<link rel='icon' href='https://github.com/pedieth/subnet-preflight/raw/main/logo.png'>",
-        f"<style>{_CSS}</style></head><body><main>",
-        "<header class='top'><div><div class='brand'>Subnet Preflight</div>"
-        "<div class='tagline'>Pre-launch testing for Bittensor subnets</div></div>"
-        "<nav><a class='btn' href='https://github.com/pedieth/subnet-preflight'>GitHub</a>"
-        "<a class='btn' href='https://github.com/pedieth/subnet-preflight#use-the-gate-in-your-ci'>Use in CI</a></nav></header>",
+        _THEME_HEAD_JS + f"<style>{_CSS}</style></head><body><main>",
+        _header(),
         "<h1>Subnet Preflight dashboard</h1>",
         f"<p class='sub'>{_esc(result['name'])}. Gini {_esc(round(result['gini'], 3))}, "
         f"{len(result['copy_flags'])} near-identical validator pair(s).</p>",
@@ -347,7 +423,7 @@ def render_pages_html(scenario, stress):
         "MIT license - read-only, no wallet. Incentives and dividends are "
         "normalized shares, not token amounts.</footer>"
     )
-    parts.append("</main></body></html>")
+    parts.append("</main>" + _THEME_JS + "</body></html>")
     return "".join(parts)
 
 
@@ -381,17 +457,14 @@ def render_index_html(scenarios):
         "<meta name='description' content='Pre-launch testing for Bittensor subnets.'>"
         "<meta property='og:image' content='https://pedieth.github.io/subnet-preflight/social-preview.png'>"
         "<link rel='icon' href='https://github.com/pedieth/subnet-preflight/raw/main/logo.png'>"
-        f"<style>{_CSS}</style></head><body><main>"
-        "<header class='top'><div><div class='brand'>Subnet Preflight</div>"
-        "<div class='tagline'>Pre-launch testing for Bittensor subnets</div></div>"
-        "<nav><a class='btn' href='https://github.com/pedieth/subnet-preflight'>GitHub</a>"
-        "<a class='btn' href='https://github.com/pedieth/subnet-preflight#use-the-gate-in-your-ci'>Use in CI</a></nav></header>"
-        "<h1>Live subnets</h1>"
+        + _THEME_HEAD_JS + f"<style>{_CSS}</style></head><body><main>"
+        + _header()
+        + "<h1>Live subnets</h1>"
         "<p class='sub'>Daily verdict per subnet from live chain data. "
         "Pick one for copy clusters, stress tests and dividends.</p>"
         f"<div class='cards'>{''.join(cards)}</div>"
         "<footer>Updated daily from live chain data. "
         "<a href='https://github.com/pedieth/subnet-preflight'>Repository</a> - "
         "MIT license - read-only, no wallet.</footer>"
-        "</main></body></html>"
+        "</main>" + _THEME_JS + "</body></html>"
     )
