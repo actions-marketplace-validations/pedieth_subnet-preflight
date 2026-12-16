@@ -73,6 +73,8 @@ Set `fail-on-warn: "false"` to let a warn verdict pass the step while
 the `exit-code` output still reports 1; a fail verdict still fails
 the step.
 
+Listed on the [GitHub Marketplace](https://github.com/marketplace/actions/subnet-preflight-gate).
+
 ## Why this gap
 
 Dashboards for subnet health already exist, including several entries in this hackathon. What a subnet developer cannot get from a dashboard is a pre-launch test: given these validators and these weights, who earns what, who is copying whom, and does the setup survive a whale or a dead miner. That is the testing framework slot in the track description, and it is where Preflight sits. The probe and snapshot commands cover the monitoring side with the same exit code contract, so one tool runs in CI before deploy and on a schedule after it.
