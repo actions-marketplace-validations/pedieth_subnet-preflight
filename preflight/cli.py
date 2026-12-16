@@ -1,0 +1,341 @@
+"""Command line interface.
+
+Commands:
+  probe     live read-only check of one or all public endpoints
+  snapshot  fingerprint subnetInfo payloads for chosen netuids
+  diff      compare two snapshot files
+  simulate  run a validator/miner scenario through the incentive model
+  gate      probe plus simulate, verdict as exit code 0/1/2 for CI
+  watch     poll an endpoint and flag a stalled block height
+  stress    whale, dead miner, and copycat variants with incentive deltas
+  scenario  build a scenario file from live chain neurons
+  dividends multi-epoch EMA bonds and validator dividend shares
+  copy-profit does copying a validator pay, over several epochs
+  compare   before and after incentive winners and losers
+  pages     static HTML dashboard with stress charts
+"""
+
+import argparse
+import datetime
+import json
+import sys
+import time
+
+from .bonds import copy_profit, render_dividends_markdown, simulate_epochs
+from .chain import ChainDecodeError, fetch_neurons, scenario_from_neurons
+from .checks import ConfigError, evaluate, exit_code_for
+from .compare import compare_scenarios, render_compare_markdown
+from .pages import render_pages_html
+from .report import render_html, render_markdown
+from .rpc import ENDPOINTS, RpcError, call, fetch_subnet_payload, parse_header, probe_endpoint
+from .simulate import ScenarioError, run_scenario
+from .snapshot import SnapshotError, diff_snapshots, make_snapshot
+from .stress import render_stress_markdown, run_stress
+
+
+def _load_json(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _emit(data, out):
+    text = json.dumps(data, indent=2)
+    if out:
+        with open(out, "w", encoding="utf-8") as handle:
+            handle.write(text + "\n")
+    else:
+        print(text)
+
+
+def _endpoint_url(name):
+    return ENDPOINTS.get(name, name)
+
+
+def cmd_probe(args):
+    names = list(ENDPOINTS) if args.endpoint == "all" else [args.endpoint]
+    results, failures = [], []
+    for name in names:
+        try:
+            results.append(probe_endpoint(_endpoint_url(name)))
+        except RpcError as exc:
+            failures.append({"endpoint": name, "error": str(exc)})
+    _emit({"probes": results, "failures": failures}, args.out)
+    return 2 if failures and not results else 1 if failures else 0
+
+
+def cmd_snapshot(args):
+    url = _endpoint_url(args.endpoint)
+    probe = probe_endpoint(url)
+    payloads = {}
+    for netuid in args.netuids:
+        payloads[netuid] = fetch_subnet_payload(url, netuid)
+    snapshot = make_snapshot(
+        block=probe["block"],
+        endpoint=url,
+        payloads=payloads,
+        captured_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    )
+    _emit(snapshot, args.out)
+    return 0
+
+
+def cmd_diff(args):
+    result = diff_snapshots(_load_json(args.before), _load_json(args.after))
+    _emit(result, args.out)
+    return 1 if result["changed"] or result["added"] or result["removed"] else 0
+
+
+def cmd_simulate(args):
+    result = run_scenario(_load_json(args.scenario))
+    _emit(result, args.out)
+    return 0
+
+
+def cmd_gate(args):
+    probe = probe_endpoint(_endpoint_url(args.endpoint)) if args.endpoint else None
+    simulation = run_scenario(_load_json(args.scenario)) if args.scenario else None
+    config = _load_json(args.config) if args.config else {}
+    gate = evaluate(
+        probe=probe,
+        simulation=simulation,
+        config=config,
+        require_scenario=args.require_scenario,
+    )
+    if args.html:
+        with open(args.html, "w", encoding="utf-8") as handle:
+            handle.write(render_html(probe, simulation, gate))
+    if args.markdown:
+        with open(args.markdown, "w", encoding="utf-8") as handle:
+            handle.write(render_markdown(probe, simulation, gate))
+    _emit({"probe": probe, "simulation": simulation, "gate": gate}, args.out)
+    return exit_code_for(gate)
+
+
+def cmd_scenario(args):
+    if not args.from_chain:
+        print("error: scenario needs --from-chain", file=sys.stderr)
+        return 2
+    url = _endpoint_url(args.endpoint)
+    if not url.startswith(("https://", "http://")):
+        print(f"error: endpoint must be a name or http(s) URL, got {args.endpoint!r}",
+              file=sys.stderr)
+        return 2
+    if not isinstance(args.netuid, int) or not 0 <= args.netuid <= 65535:
+        print("error: netuid must be an integer between 0 and 65535", file=sys.stderr)
+        return 2
+    header, _ = call(url, "chain_getHeader")
+    neurons = fetch_neurons(url, args.netuid)
+    scenario = scenario_from_neurons(
+        neurons,
+        netuid=args.netuid,
+        block=parse_header(header),
+        endpoint=url,
+        captured_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        kappa=args.kappa,
+    )
+    _emit(scenario, args.out)
+    return 0
+
+
+def cmd_dividends(args):
+    result = simulate_epochs(_load_json(args.scenario), epochs=args.epochs)
+    if args.markdown:
+        with open(args.markdown, "w", encoding="utf-8") as handle:
+            handle.write(render_dividends_markdown(result))
+    _emit(result, args.out)
+    return 0
+
+
+def cmd_copy_profit(args):
+    result = copy_profit(
+        _load_json(args.scenario),
+        validator_uid=args.validator,
+        source_uid=args.source,
+        epochs=args.epochs,
+    )
+    _emit(result, args.out)
+    return 0
+
+
+def cmd_compare(args):
+    result = compare_scenarios(_load_json(args.old), _load_json(args.new))
+    if args.markdown:
+        with open(args.markdown, "w", encoding="utf-8") as handle:
+            handle.write(render_compare_markdown(result))
+    _emit(result, args.out)
+    return 0
+
+
+def cmd_pages(args):
+    scenario = _load_json(args.scenario)
+    page = render_pages_html(scenario, run_stress(scenario))
+    if args.html:
+        with open(args.html, "w", encoding="utf-8") as handle:
+            handle.write(page)
+    else:
+        print(page)
+    return 0
+
+
+def cmd_stress(args):
+    result = run_stress(_load_json(args.scenario))
+    if args.markdown:
+        with open(args.markdown, "w", encoding="utf-8") as handle:
+            handle.write(render_stress_markdown(result))
+    _emit(result, args.out)
+    return 0
+
+
+def _polls(value):
+    polls = int(value)
+    if polls < 2:
+        raise argparse.ArgumentTypeError(
+            "polls must be at least 2, one poll cannot detect a stall"
+        )
+    return polls
+
+
+def _interval(value):
+    interval = float(value)
+    if interval < 0 or interval != interval or interval in (float("inf"),):
+        raise argparse.ArgumentTypeError("interval must be a non-negative number")
+    return interval
+
+
+def cmd_watch(args):
+    url = _endpoint_url(args.endpoint)
+    last_block = None
+    stalls = 0
+    for poll in range(args.polls):
+        probe = probe_endpoint(url)
+        stalled = last_block is not None and probe["block"] <= last_block
+        if stalled:
+            stalls += 1
+        print(
+            json.dumps(
+                {
+                    "poll": poll,
+                    "block": probe["block"],
+                    "peers": probe["peers"],
+                    "latency_ms": probe["latency_ms"],
+                    "stalled": stalled,
+                }
+            )
+        )
+        last_block = probe["block"]
+        if poll + 1 < args.polls:
+            time.sleep(args.interval)
+    return 2 if stalls else 0
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="subnet-preflight")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("probe", help="probe public endpoints (read-only)")
+    p.add_argument("--endpoint", default="finney", help="finney, lite, archive, test, all, or a URL")
+    p.add_argument("--out")
+    p.set_defaults(func=cmd_probe)
+
+    p = sub.add_parser("snapshot", help="fingerprint subnet payloads")
+    p.add_argument("--endpoint", default="finney")
+    p.add_argument("--netuids", type=lambda s: [int(x) for x in s.split(",")], default=[1])
+    p.add_argument("--out")
+    p.set_defaults(func=cmd_snapshot)
+
+    p = sub.add_parser("diff", help="diff two snapshot files")
+    p.add_argument("before")
+    p.add_argument("after")
+    p.add_argument("--out")
+    p.set_defaults(func=cmd_diff)
+
+    p = sub.add_parser("simulate", help="run an incentive scenario")
+    p.add_argument("scenario")
+    p.add_argument("--out")
+    p.set_defaults(func=cmd_simulate)
+
+    p = sub.add_parser("gate", help="CI gate: probe and simulate, exit 0/1/2")
+    p.add_argument("--endpoint", default="finney")
+    p.add_argument("--scenario")
+    p.add_argument("--config")
+    p.add_argument("--out")
+    p.add_argument("--html")
+    p.add_argument("--markdown")
+    p.add_argument(
+        "--require-scenario",
+        action="store_true",
+        help="fail instead of warn when no scenario is supplied",
+    )
+    p.set_defaults(func=cmd_gate)
+
+    p = sub.add_parser("stress", help="whale, dead miner, copycat variants")
+    p.add_argument("scenario")
+    p.add_argument("--out")
+    p.add_argument("--markdown")
+    p.set_defaults(func=cmd_stress)
+
+    p = sub.add_parser("scenario", help="build a scenario from live chain neurons")
+    p.add_argument("--from-chain", action="store_true",
+                   help="fetch stake, weights, and bonds from the chain")
+    p.add_argument("--netuid", type=int, default=1)
+    p.add_argument("--endpoint", default="finney")
+    p.add_argument("--kappa", type=float, default=0.5)
+    p.add_argument("--out")
+    p.set_defaults(func=cmd_scenario)
+
+    p = sub.add_parser("dividends", help="multi-epoch bonds and dividends")
+    p.add_argument("scenario")
+    p.add_argument("--epochs", type=int, default=20)
+    p.add_argument("--out")
+    p.add_argument("--markdown")
+    p.set_defaults(func=cmd_dividends)
+
+    p = sub.add_parser("copy-profit", help="does copying a validator pay")
+    p.add_argument("scenario")
+    p.add_argument("--validator", type=int, required=True)
+    p.add_argument("--source", type=int, required=True)
+    p.add_argument("--epochs", type=int, default=20)
+    p.add_argument("--out")
+    p.set_defaults(func=cmd_copy_profit)
+
+    p = sub.add_parser("compare", help="before and after winners and losers")
+    p.add_argument("old")
+    p.add_argument("new")
+    p.add_argument("--out")
+    p.add_argument("--markdown")
+    p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("pages", help="static HTML dashboard with stress charts")
+    p.add_argument("scenario")
+    p.add_argument("--html")
+    p.set_defaults(func=cmd_pages)
+
+    p = sub.add_parser("watch", help="poll for a stalled block height")
+    p.add_argument("--endpoint", default="finney")
+    p.add_argument("--polls", type=_polls, default=3)
+    p.add_argument("--interval", type=_interval, default=13.0)
+    p.set_defaults(func=cmd_watch)
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    try:
+        return args.func(args)
+    except (
+        RpcError,
+        ChainDecodeError,
+        ScenarioError,
+        ConfigError,
+        SnapshotError,
+        OSError,
+        UnicodeDecodeError,
+        UnicodeEncodeError,
+        json.JSONDecodeError,
+    ) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
