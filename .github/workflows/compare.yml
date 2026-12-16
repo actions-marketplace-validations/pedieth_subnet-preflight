@@ -1,0 +1,25 @@
+name: compare
+on:
+  pull_request:
+    paths:
+      - "examples/**"
+      - "preflight/**"
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compare example scenarios and comment on the pull request
+        uses: ./
+        with:
+          endpoint: ""
+          compare-old: examples/scenario-healthy.json
+          compare-new: examples/scenario-copycat.json
+          comment-pr: "true"
+          github-token: ${{ github.token }}

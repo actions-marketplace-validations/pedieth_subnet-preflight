@@ -1,0 +1,66 @@
+name: ci
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests
+      - run: python tools/check-text.py README.md PITCH.md DEMO.md PLAN.md REGISTRATION.md
+      - run: python -m preflight simulate examples/scenario-healthy.json
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The healthy example warns on stake concentration, so the gate
+      # is expected to exit 1. Continue on error only so the next step
+      # can assert that exact outcome instead of masking a real failure.
+      - name: Run the action under test
+        id: preflight
+        uses: ./
+        continue-on-error: true
+        with:
+          scenario: examples/scenario-healthy.json
+          endpoint: ""
+      - name: Verify warn exit and summary
+        env:
+          ACTION_OUTCOME: ${{ steps.preflight.outcome }}
+          ACTION_EXIT_CODE: ${{ steps.preflight.outputs.exit-code }}
+          ACTION_SUMMARY_WRITTEN: ${{ steps.preflight.outputs.summary-written }}
+        run: |
+          test "$ACTION_OUTCOME" = "failure"
+          test "$ACTION_EXIT_CODE" = "1"
+          test "$ACTION_SUMMARY_WRITTEN" = "true"
+          grep -q "Verdict: \*\*WARN\*\*" "$RUNNER_TEMP/preflight-report.md"
+          grep -q "stake_whale" "$RUNNER_TEMP/preflight-report.md"
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run the compare action under test
+        id: compare
+        uses: ./
+        with:
+          endpoint: ""
+          compare-old: examples/scenario-healthy.json
+          compare-new: examples/scenario-copycat.json
+      - name: Verify compare summary
+        env:
+          COMPARE_EXIT_CODE: ${{ steps.compare.outputs.exit-code }}
+          COMPARE_SUMMARY_WRITTEN: ${{ steps.compare.outputs.summary-written }}
+        run: |
+          test "$COMPARE_EXIT_CODE" = "0"
+          test "$COMPARE_SUMMARY_WRITTEN" = "true"
+          grep -q "Scenario compare" "$RUNNER_TEMP/preflight-compare.md"
+          grep -q "Miner 10" "$RUNNER_TEMP/preflight-compare.md"
