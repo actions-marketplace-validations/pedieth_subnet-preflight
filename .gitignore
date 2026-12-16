@@ -1,4 +1,6 @@
 __pycache__/
 *.pyc
-report.html
+/report.html
 snapshot-now.json
+internal/
+
