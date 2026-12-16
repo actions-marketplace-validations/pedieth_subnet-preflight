@@ -33,6 +33,8 @@ python3 -m preflight stress live.json
 python3 -m preflight dividends live.json --epochs 20
 python3 -m preflight compare examples/scenario-healthy.json examples/scenario-copycat.json
 python3 -m preflight pages live.json --html site/index.html
+python3 -m preflight scan --netuids 1-8 --out-dir scan
+python3 -m preflight backtest --netuid 1 --points 7
 python3 -m preflight probe --endpoint finney
 python3 -m preflight gate --endpoint finney --scenario examples/scenario-healthy.json --html report.html
 ```
@@ -49,7 +51,9 @@ The gate prints JSON and exits 0 for pass, 1 for warn, 2 for fail. Open `report.
 - `scenario --from-chain --netuid 1` builds a scenario from live chain data: real stake, weights, and bonds decoded from the SCALE neuron payload with the standard library only. Stress and copy flags then run on a live subnet. On 16 December 2026 netuid 1 had 256 neurons, 11 stake holding validators, and 36 near identical validator pairs. At block 9734742 the simulator matched real chain incentive on subnet 1 with 256/256 agreement: the same 4 earners and the same 252 zero incentive uids.
 - `dividends` runs several epochs of EMA bond updates and reports validator dividend shares. `copy-profit` answers whether copying another validator weight vector pays over those epochs, with stake and initial bonds kept.
 - `compare` runs an old and a new scenario and reports miner winners and losers, for scoring code changes. The GitHub Action can post that markdown as a pull request comment.
-- `pages` renders a static HTML dashboard with verdict tiles, copy clusters, and HTML stress bars before and after each stress variant. A scheduled workflow rebuilds it daily from live chain data and deploys it to GitHub Pages once Pages is enabled in the repository settings.
+- `pages` renders a static HTML dashboard with verdict tiles, copy clusters, and HTML stress bars before and after each stress variant, one page per subnet. With more than six subnets, or with a scan report, the front page becomes a risk ranking of every subnet. A scheduled workflow rebuilds it daily from a full live scan and deploys it to GitHub Pages.
+- `scan` scores every live subnet in one pass, one subnet at a time with a short pause and backoff on rate limits, and writes one scenario per subnet plus a ranking. Subnets it cannot score are listed with the reason, never dropped. The live dashboard is rebuilt from this scan every day, ranked riskiest first. On 16 December 2026 at block 9736242 it scored 135 subnets and the simulator matched on-chain incentive exactly on 103 of them, 32,759 of 33,300 miners overall.
+- `backtest` replays one subnet over past blocks from the archive endpoint, scoring each point with the same checks, and reports how the verdict, stake concentration, copy pairs, and chain agreement moved. Over the 7 days to block 9736250 subnet 1 stayed at warn, with the top validator holding 74 to 76 percent of stake and chain agreement at 99.2 to 100 percent.
 - `watch` polls an endpoint and flags a block height that stops advancing.
 
 ## Use the gate in your CI
@@ -86,11 +90,12 @@ Dashboards for subnet health already exist, including several entries in this ha
 - Chain bonds are rescaled per miner to column shares before simulation, because stored bond values are not column normalized. Relative bond strength is preserved; absolute bond scale is not claimed.
 - Dividend epochs hold weights and stake fixed. Real epochs also move stake, weights, and hyperparameters, so cumulative shares are a comparison tool, not a payout forecast. A validator with zero current stake can still show a non-zero dividend share when it holds initial bonds from chain, as validators 30 and 203 did on subnet 1; that is bond ownership in the model, not display rounding, and the share fades as EMA bonds move.
 - Copy flags mean near identical weight vectors. Honest validators running similar scoring code converge, so a flag is a prompt to look, not proof of copying.
+- A validator permit holder that sets no weights is left out of consensus, as the chain masks stale validators out of active stake. Before this, one silent whale could zero every miner in simulation on subnets such as 51 and 61.
 - Zero incentive is not proof a neuron is dead. On subnet 1 on 16 December 2026, 252 of 256 uids earned zero incentive in simulation and exactly the same 252 recorded zero incentive on chain, with only 4 earners; the rest are unused slots and validators, who earn dividends instead. Chain scenarios report this as `chain_comparison`: earner counts, zero-set agreement, and the largest share difference, which stays small because chain incentive comes from the last epoch run while weights are current. Dead miners are reported as one summarized warning and one gate check, with the full uid list as structured data.
 
 ## Tests
 
-135 tests, standard library only, including seeded invariant fuzzing over 300 random weight matrices, 200 kappa sweeps, and 120 bond scenarios: incentives stay non-negative and sum to one or zero, clipped weights never exceed consensus, consensus never rises as kappa rises, bond columns never exceed one, and dividend shares stay within one per epoch. Malformed chain payloads, scenarios, and configs fail with named errors, never tracebacks.
+161 tests, standard library only, including seeded invariant fuzzing over 300 random weight matrices, 200 kappa sweeps, and 120 bond scenarios: incentives stay non-negative and sum to one or zero, clipped weights never exceed consensus, consensus never rises as kappa rises, bond columns never exceed one, and dividend shares stay within one per epoch. Malformed chain payloads, scenarios, and configs fail with named errors, never tracebacks.
 
 ```bash
 python3 -m unittest discover -s tests
@@ -99,7 +104,7 @@ python3 tools/check-text.py README.md PITCH.md DEMO.md
 
 ## Layout
 
-- `preflight/` the package: rpc, chain, simulate, bonds, compare, pages, snapshot, checks, report, stress, cli
+- `preflight/` the package: rpc, chain, simulate, bonds, compare, pages, scan, backtest, snapshot, checks, report, stress, cli
 - `action.yml` a composite GitHub Action that runs the gate, writes markdown into the Job Summary, and can compare two scenarios and comment on a pull request. CI tests the action itself, gate and compare, with an empty endpoint
 - `tests/` unit, CLI, report escaping, and invariant fuzz tests
 - `examples/` healthy and copycat scenarios, gate config, captured live snapshot and gate run

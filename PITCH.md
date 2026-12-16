@@ -19,9 +19,10 @@ One zero dependency Python tool with one contract: exit 0 pass, 1 warn, 2 fail.
 - From chain: one command builds a scenario from live stake, weights, and bonds, decoded from SCALE with the standard library only. On netuid 1 that surfaced 36 near identical validator pairs the same day.
 - Dividends and copy profit: multi epoch EMA bonds answer whether copying a validator actually pays.
 - Compare: old against new scoring, miner winners and losers, posted as a pull request comment by the Action.
-- Pages dashboard: static HTML with stress charts, rebuilt daily from live data by a scheduled workflow.
+- Pages dashboard: a daily scan of every live subnet, ranked by risk, with one page of stress charts per subnet. On 16 December 2026 it scored 135 subnets and matched on-chain incentive exactly on 103.
+- Backtest: replays a subnet over past blocks from the archive endpoint, so a developer sees how the verdict moved over the last week, not only today.
 
-Verified live on 16 December 2026 against the finney endpoint at block 9734603 and rising, 134 peers, runtime spec 507. 135 tests pass, including invariant fuzzing over 300 seeded scenarios, 200 kappa sweeps, and 120 bond scenarios, and CI tests the GitHub Action itself.
+Verified live on 16 December 2026 against the finney endpoint at block 9734603 and rising, 134 peers, runtime spec 507. 161 tests pass, including invariant fuzzing over 300 seeded scenarios, 200 kappa sweeps, and 120 bond scenarios, and CI tests the GitHub Action itself.
 
 ## Who it serves and how it spreads
 

@@ -210,12 +210,22 @@ def decode_neurons(payload):
     return neurons
 
 
-def fetch_neurons(url, netuid, transport=None, timeout=60):
-    """Fetch and decode all neurons of one subnet, read only."""
+def fetch_neurons(url, netuid, transport=None, timeout=60, at=None):
+    """Fetch and decode all neurons of one subnet, read only.
+
+    at is an optional block hash (0x + 64 hex) to read historic state,
+    which needs an archive endpoint.
+    """
     if not isinstance(netuid, int) or isinstance(netuid, bool) or not 0 <= netuid <= U16_MAX:
         raise ChainDecodeError("netuid must be an integer between 0 and 65535")
+    params = [netuid]
+    if at is not None:
+        if not (isinstance(at, str) and len(at) == 66 and at.startswith("0x")
+                and all(c in "0123456789abcdefABCDEF" for c in at[2:])):
+            raise ChainDecodeError("block hash must be 0x followed by 64 hex digits")
+        params.append(at)
     result, _ = call(
-        url, "neuronInfo_getNeurons", [netuid], transport=transport, timeout=timeout
+        url, "neuronInfo_getNeurons", params, transport=transport, timeout=timeout
     )
     if result is None:
         raise RpcError(f"netuid {netuid} does not exist on {url}")
@@ -270,8 +280,15 @@ def scenario_from_neurons(neurons, netuid, block, endpoint, captured_at, kappa=0
     miner_index = {uid: j for j, uid in enumerate(miner_uids)}
 
     validators = []
+    silent = 0
     for neuron in ordered:
         if not neuron["validator_permit"] or neuron["stake_rao"] <= 0:
+            continue
+        if not any(weight > 0 for _, weight in neuron["weights"]):
+            # A permit holder that sets no weights goes stale on chain,
+            # and Yuma masks inactive stake out of consensus. Keeping its
+            # stake here would let a silent whale zero every miner.
+            silent += 1
             continue
         weights = [0.0] * len(miner_uids)
         for target, weight in neuron["weights"]:
@@ -291,6 +308,8 @@ def scenario_from_neurons(neurons, netuid, block, endpoint, captured_at, kappa=0
             "chain_dividends": neuron["dividends"] / U16_MAX,
         })
     if not validators:
+        if silent:
+            raise ChainDecodeError(f"netuid {netuid} validators set no weights")
         raise ChainDecodeError(
             f"netuid {netuid} has no validator permit holder with stake"
         )
@@ -318,6 +337,7 @@ def scenario_from_neurons(neurons, netuid, block, endpoint, captured_at, kappa=0
             "captured_at": captured_at,
             "neurons": len(ordered),
             "validators": len(validators),
+            "silent_validators": silent,
         },
         "miners": [
             {

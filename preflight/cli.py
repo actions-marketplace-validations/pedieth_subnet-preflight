@@ -179,7 +179,13 @@ def cmd_pages(args):
         if len(set(netuids)) != len(netuids):
             raise ScenarioError("duplicate netuid in multi-subnet pages")
         base = os.path.dirname(args.html)
-        pages = [(args.html, render_index_html(scenarios))]
+        skipped = None
+        if getattr(args, "skipped", None):
+            report = _load_json(args.skipped)
+            skipped = report.get("skipped", []) if isinstance(report, dict) else []
+            if not isinstance(skipped, list):
+                raise ScenarioError("skipped report must hold a skipped list")
+        pages = [(args.html, render_index_html(scenarios, skipped))]
         for scenario in scenarios:
             netuid = (scenario.get("source") or {}).get("netuid", "x")
             pages.append((os.path.join(base, f"netuid-{netuid}.html"),
@@ -195,6 +201,78 @@ def cmd_pages(args):
         else:
             print(page)
     return 0
+
+
+def cmd_scan(args):
+    import os
+    from .scan import ScanError, parse_netuids, rank, scan
+    try:
+        netuids = parse_netuids(args.netuids)
+    except ScanError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    url = _endpoint_url(args.endpoint)
+    if not url.startswith(("https://", "http://")):
+        print(f"error: endpoint must be a name or http(s) URL, got {args.endpoint!r}",
+              file=sys.stderr)
+        return 2
+    if args.pause < 0:
+        print("error: pause must be non-negative", file=sys.stderr)
+        return 2
+    header, _ = call(url, "chain_getHeader")
+    scenarios, skipped = scan(
+        url, netuids, block=parse_header(header),
+        captured_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        pause=args.pause,
+    )
+    if not scenarios:
+        print("error: no subnet could be scored", file=sys.stderr)
+        return 2
+    os.makedirs(args.out_dir, exist_ok=True)
+    for scenario in scenarios:
+        netuid = scenario["source"]["netuid"]
+        with open(os.path.join(args.out_dir, f"scenario-{netuid}.json"), "w",
+                  encoding="utf-8") as handle:
+            json.dump(scenario, handle)
+    report = {"scored": len(scenarios), "skipped": skipped, "ranking": rank(scenarios)}
+    with open(os.path.join(args.out_dir, "scan.json"), "w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2)
+    print(f"scored {len(scenarios)} subnets, skipped {len(skipped)}")
+    return 0
+
+
+def cmd_backtest(args):
+    from .backtest import BacktestError, backtest, plan_blocks, render_backtest_markdown
+    url = _endpoint_url(args.endpoint)
+    if not url.startswith(("https://", "http://")):
+        print(f"error: endpoint must be a name or http(s) URL, got {args.endpoint!r}",
+              file=sys.stderr)
+        return 2
+    if not 0 <= args.netuid <= 65535:
+        print("error: netuid must be between 0 and 65535", file=sys.stderr)
+        return 2
+    try:
+        if args.head is None:
+            header, _ = call(url, "chain_getHeader")
+            head = parse_header(header)
+        else:
+            head = args.head
+        blocks = plan_blocks(head, args.points, args.step)
+    except BacktestError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    rows, skipped = backtest(url, args.netuid, blocks)
+    report = {"netuid": args.netuid, "blocks": blocks, "rows": rows, "skipped": skipped}
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, indent=2)
+    page = render_backtest_markdown(args.netuid, rows, skipped)
+    if args.md:
+        with open(args.md, "w", encoding="utf-8") as handle:
+            handle.write(page)
+    if not args.md or args.out is None:
+        print(page, end="")
+    return 0 if rows else 2
 
 
 def cmd_stress(args):
@@ -328,7 +406,25 @@ def build_parser():
     p = sub.add_parser("pages", help="static HTML dashboard with stress charts")
     p.add_argument("scenario", nargs="+", help="one scenario, or several for a multi-subnet index")
     p.add_argument("--html")
+    p.add_argument("--skipped", help="scan.json from the scan command, to list unscored subnets")
     p.set_defaults(func=cmd_pages)
+
+    p = sub.add_parser("scan", help="score every live subnet and rank by risk")
+    p.add_argument("--endpoint", default="finney")
+    p.add_argument("--netuids", default="1-128", help="range like 1-128 or list like 1,3,8")
+    p.add_argument("--out-dir", required=True)
+    p.add_argument("--pause", type=float, default=0.5, help="seconds between subnets")
+    p.set_defaults(func=cmd_scan)
+
+    p = sub.add_parser("backtest", help="replay one subnet over past blocks")
+    p.add_argument("--endpoint", default="archive")
+    p.add_argument("--netuid", type=int, required=True)
+    p.add_argument("--points", type=int, default=14, help="how many blocks to score")
+    p.add_argument("--step", type=int, default=7200, help="blocks between points (7200 = one day)")
+    p.add_argument("--head", type=int, default=None, help="last block (default: chain head)")
+    p.add_argument("--out", help="write the JSON report here")
+    p.add_argument("--md", help="write the markdown report here")
+    p.set_defaults(func=cmd_backtest)
 
     p = sub.add_parser("watch", help="poll for a stalled block height")
     p.add_argument("--endpoint", default="finney")

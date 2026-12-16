@@ -105,6 +105,7 @@ font-size:14px;padding:6px 0;border-bottom:1px solid var(--line)}
 _VARIANT_COLORS = {"whale": "#b3261e", "dead_miner": "#9a6700", "copycat": "#6a4fc4"}
 _VARIANT_TITLES = {"whale": "Whale", "dead_miner": "Dead miner", "copycat": "Copycat"}
 _STRESS_LIMIT = 20
+_CARD_LIMIT = 6
 
 
 _THEME_HEAD_JS = (
@@ -427,8 +428,10 @@ def render_pages_html(scenario, stress):
     return "".join(parts)
 
 
-def render_index_html(scenarios):
-    """Multi-subnet index: one card per scenario linking to its page."""
+def render_index_html(scenarios, skipped=None):
+    """Multi-subnet index: cards for a few subnets, a risk ranking for many."""
+    if len(scenarios) > _CARD_LIMIT or skipped is not None:
+        return _render_ranking_html(scenarios, skipped or [])
     cards = []
     for scenario in scenarios:
         result = run_scenario(scenario)
@@ -468,3 +471,113 @@ def render_index_html(scenarios):
         "MIT license - read-only, no wallet.</footer>"
         "</main>" + _THEME_JS + "</body></html>"
     )
+
+
+def _index_page(body):
+    return (
+        "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<title>Subnet Preflight</title>"
+        "<meta name='description' content='Pre-launch testing for Bittensor subnets.'>"
+        "<meta property='og:image' content='https://pedieth.github.io/subnet-preflight/social-preview.png'>"
+        "<link rel='icon' href='https://github.com/pedieth/subnet-preflight/raw/main/logo.png'>"
+        + _THEME_HEAD_JS + f"<style>{_CSS}{_RANK_CSS}</style></head><body><main>"
+        + _header() + body
+        + "<footer>Updated daily from live chain data. "
+        "<a href='https://github.com/pedieth/subnet-preflight'>Repository</a> - "
+        "MIT license - read-only, no wallet.</footer>"
+        "</main>" + _THEME_JS + "</body></html>"
+    )
+
+
+_RANK_CSS = """
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.rank td a{color:var(--ink);font-weight:600}
+.rank th.num,.rank td.num{text-align:right;white-space:nowrap}
+@media (max-width:600px){.rank .opt{display:none}}
+"""
+
+
+def _render_ranking_html(scenarios, skipped):
+    from .scan import rank
+    netuids = []
+    for scenario in scenarios:
+        source = scenario.get("source")
+        if not isinstance(source, dict):
+            raise ScenarioError("multi-subnet pages need an integer source.netuid per scenario")
+        netuid = source.get("netuid")
+        if not isinstance(netuid, int) or isinstance(netuid, bool):
+            raise ScenarioError("multi-subnet pages need an integer source.netuid per scenario")
+        netuids.append(netuid)
+    rows = rank(scenarios)
+    counts = {"fail": 0, "warn": 0, "pass": 0}
+    for row in rows:
+        counts[row["verdict"]] = counts.get(row["verdict"], 0) + 1
+    matched = [r for r in rows if isinstance(r["chain_match"], int) and r["chain_miners"]]
+    full = sum(1 for r in matched if r["chain_match"] == r["chain_miners"])
+    agree = sum(r["chain_match"] for r in matched)
+    total = sum(r["chain_miners"] for r in matched)
+    whales = sum(1 for r in rows if r["whale_share"] > 0.5)
+    copy = sum(1 for r in rows if r["copy_pairs"])
+    blocks = sorted({(s.get("source") or {}).get("block") for s in scenarios
+                     if isinstance((s.get("source") or {}).get("block"), int)})
+    block_note = f" at block {blocks[-1]}" if blocks else ""
+
+    tiles = (
+        "<div class='tiles'>"
+        f"<div class='tile'><span class='tile-num'>{len(rows)}</span><span class='tile-label'>subnets scored</span></div>"
+        f"<div class='tile'><span class='tile-num'>{counts['fail']} / {counts['warn']} / {counts['pass']}</span><span class='tile-label'>fail / warn / pass</span></div>"
+        f"<div class='tile'><span class='tile-num'>{whales}</span><span class='tile-label'>one validator over 50% stake</span></div>"
+        f"<div class='tile'><span class='tile-num'>{copy}</span><span class='tile-label'>with near-identical validators</span></div>"
+        "</div>"
+    )
+    if total:
+        headline = (
+            f"<p class='headline'>The simulator matched on-chain incentive on "
+            f"{full} of {len(matched)} subnets exactly, {agree:,} of {total:,} miners overall.</p>"
+        )
+    else:
+        headline = ""
+    body_rows = []
+    for position, row in enumerate(rows, 1):
+        netuid = row["netuid"]
+        match = (f"{row['chain_match']}/{row['chain_miners']}"
+                 if isinstance(row["chain_match"], int) and row["chain_miners"] else "-")
+        body_rows.append(
+            "<tr>"
+            f"<td class='num'>{position}</td>"
+            f"<td><a href='netuid-{_esc(netuid)}.html'>Subnet {_esc(netuid)}</a></td>"
+            f"<td><span class='pill {_esc(row['verdict'])}'>{_esc(row['verdict'].upper())}</span></td>"
+            f"<td class='num'>{_pct(row['whale_share'])}</td>"
+            f"<td class='num'>{_pct(row['top_miner_share'])}</td>"
+            f"<td class='num opt'>{row['hhi']:.3f}</td>"
+            f"<td class='num opt'>{row['copy_pairs']}</td>"
+            f"<td class='num opt'>{_esc(match)}</td>"
+            "</tr>"
+        )
+    table = (
+        "<div class='table-wrap'><table class='rank'><thead><tr>"
+        "<th class='num'>#</th><th>Subnet</th><th>Verdict</th>"
+        "<th class='num'>Top validator stake</th><th class='num'>Top miner</th>"
+        "<th class='num opt'>HHI</th><th class='num opt'>Copy pairs</th>"
+        "<th class='num opt'>Chain match</th>"
+        f"</tr></thead><tbody>{''.join(body_rows)}</tbody></table></div>"
+    )
+    skipped_html = ""
+    if skipped:
+        items = "".join(
+            f"<li>Subnet {_esc(item.get('netuid'))}: {_esc(item.get('reason'))}</li>"
+            for item in skipped if isinstance(item, dict)
+        )
+        skipped_html = (
+            f"<details><summary>{len(skipped)} subnet(s) not scored, and why</summary>"
+            f"<ul class='checks'>{items}</ul></details>"
+        )
+    body = (
+        "<h1>Every live subnet, ranked by risk</h1>"
+        f"<p class='sub'>Daily scan of all live Bittensor subnets{_esc(block_note)}, "
+        "riskiest first: verdict, then stake concentration, then incentive concentration. "
+        "Pick a subnet for copy clusters, stress tests and dividends.</p>"
+        + headline + tiles + "<h2>Ranking</h2>" + table + skipped_html
+    )
+    return _index_page(body)
