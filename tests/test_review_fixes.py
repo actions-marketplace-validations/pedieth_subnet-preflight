@@ -245,6 +245,23 @@ class TestGithubAction(unittest.TestCase):
         self.assertIn("gate --endpoint", text)
         self.assertIn("scenario", text)
 
+    def test_ci_action_self_test_allows_expected_warn_only(self):
+        with open(os.path.join(ROOT, "action.yml"), encoding="utf-8") as handle:
+            action = handle.read()
+        ci_path = os.path.join(ROOT, ".github", "workflows", "ci.yml")
+        with open(ci_path, encoding="utf-8") as handle:
+            ci = handle.read()
+        # Warn passes the step only when explicitly allowed; the
+        # exit-code output still reports 1 and exit 2 still fails.
+        self.assertIn("fail-on-warn:", action)
+        self.assertIn('"$code" -eq 1', action)
+        self.assertIn('fail-on-warn: "false"', ci)
+        self.assertNotIn("continue-on-error", ci)
+        self.assertIn('test "$ACTION_EXIT_CODE" = "1"', ci)
+        # The markdown report escapes underscores in check codes.
+        self.assertIn(r"grep -qF 'stake\_whale'", ci)
+        self.assertNotIn('grep -q "stake_whale"', ci)
+
 
 if __name__ == "__main__":
     unittest.main()
