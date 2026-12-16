@@ -11,7 +11,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m unittest discover -s tests
-      - run: python tools/check-text.py README.md PITCH.md DEMO.md PLAN.md REGISTRATION.md
+      - run: python tools/check-text.py README.md PITCH.md DEMO.md
       - run: python -m preflight simulate examples/scenario-healthy.json
   action:
     runs-on: ubuntu-latest

@@ -28,8 +28,18 @@ jobs:
           NETUID: ${{ inputs.netuid || '1' }}
         run: |
           mkdir -p site
-          python -m preflight scenario --from-chain --netuid "$NETUID" --out "$RUNNER_TEMP/scenario.json"
-          python -m preflight pages "$RUNNER_TEMP/scenario.json" --html site/index.html
+          files=""
+          for netuid in $NETUID 1 3 8 18 64; do
+            case " $files " in *"scenario-$netuid.json"*) continue;; esac
+            if python -m preflight scenario --from-chain --netuid "$netuid" --out "$RUNNER_TEMP/scenario-$netuid.json"; then
+              files="$files $RUNNER_TEMP/scenario-$netuid.json"
+            else
+              echo "::warning::subnet $netuid fetch failed, publishing without it"
+            fi
+          done
+          if [ -z "$files" ]; then echo "error: no subnet scenario could be fetched" >&2; exit 1; fi
+          cp logo.png social-preview.png site/
+          python -m preflight pages $files --html site/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
