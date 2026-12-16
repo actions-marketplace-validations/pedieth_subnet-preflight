@@ -17,7 +17,7 @@ Read only by design. No wallet, no keys, no transactions, no API key, no third p
 
 [![Subnet Preflight dashboard](dashboard.png)](https://pedieth.github.io/subnet-preflight/)
 
-Live dashboard, rebuilt daily from chain data: https://pedieth.github.io/subnet-preflight/
+**[Live dashboard](https://pedieth.github.io/subnet-preflight/)** · **[Demo video](https://youtu.be/tiJSDIcN_F4)** · **[GitHub Marketplace](https://github.com/marketplace/actions/subnet-preflight-gate)**
 
 ## Judge quick start
 
