@@ -1,0 +1,24 @@
+{
+  "block": 9734604,
+  "endpoint": "https://entrypoint-finney.opentensor.ai:443",
+  "captured_at": "2026-12-16T11:13:21.985902+00:00",
+  "subnets": {
+    "1": {
+      "sha256": "e5088137dba50f70132b18306c95cd6b95c0f01b3d6a08b155c6d4fc1e38c23f",
+      "bytes": 67,
+      "strings": []
+    },
+    "8": {
+      "sha256": "0abd36f83043a9458cdf911f5c1df59db53b458dd2b9af40bee14f19e7c83d57",
+      "bytes": 68,
+      "strings": [
+        "~NTa"
+      ]
+    },
+    "64": {
+      "sha256": "27c6a01ee1fc8a596dabc5627201b63fd9f07c29f0e8c8fa3fadf5ea24de77c6",
+      "bytes": 69,
+      "strings": []
+    }
+  }
+}

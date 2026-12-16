@@ -1,0 +1,1 @@
+{"kappa":0.5,"miners":[{"uid":10},{"uid":11},{"uid":12}],"name":"healthy subnet","validators":[{"stake":600,"uid":0,"weights":[0.7,0.2,0.1]},{"stake":300,"uid":1,"weights":[0.6,0.3,0.1]},{"stake":100,"uid":2,"weights":[0.5,0.4,0.1]}]}

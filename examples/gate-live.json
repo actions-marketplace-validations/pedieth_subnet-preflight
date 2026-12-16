@@ -1,0 +1,115 @@
+{
+  "probe": {
+    "endpoint": "https://entrypoint-finney.opentensor.ai:443",
+    "block": 9734605,
+    "peers": 134,
+    "syncing": false,
+    "spec_name": "node-subtensor",
+    "spec_version": 507,
+    "latency_ms": 1556.9,
+    "method_latency_ms": {
+      "chain_getHeader": 1556.9,
+      "system_health": 1387.1,
+      "state_getRuntimeVersion": 1241.5
+    }
+  },
+  "simulation": {
+    "name": "healthy subnet",
+    "kappa": 0.5,
+    "consensus": [
+      0.7,
+      0.2,
+      0.1
+    ],
+    "validators": [
+      {
+        "uid": 0,
+        "stake": 600.0,
+        "stake_share": 0.6,
+        "clipped": [
+          0.7,
+          0.2,
+          0.1
+        ]
+      },
+      {
+        "uid": 1,
+        "stake": 300.0,
+        "stake_share": 0.3,
+        "clipped": [
+          0.6,
+          0.2,
+          0.1
+        ]
+      },
+      {
+        "uid": 2,
+        "stake": 100.0,
+        "stake_share": 0.1,
+        "clipped": [
+          0.5,
+          0.2,
+          0.1
+        ]
+      }
+    ],
+    "miners": [
+      {
+        "uid": 10,
+        "incentive": 0.6842105263157895
+      },
+      {
+        "uid": 11,
+        "incentive": 0.21052631578947367
+      },
+      {
+        "uid": 12,
+        "incentive": 0.10526315789473684
+      }
+    ],
+    "hhi": 0.5235457063711911,
+    "gini": 0.38596491228070184,
+    "copy_flags": [],
+    "warnings": [
+      {
+        "code": "stake_whale",
+        "detail": "one validator holds 60.0% of stake"
+      }
+    ]
+  },
+  "gate": {
+    "verdict": "warn",
+    "checks": [
+      {
+        "code": "node_syncing",
+        "status": "pass",
+        "detail": "block 9734605"
+      },
+      {
+        "code": "peer_count",
+        "status": "pass",
+        "detail": "134 peers, minimum 5"
+      },
+      {
+        "code": "rpc_latency",
+        "status": "pass",
+        "detail": "1556.9 ms slowest method, budget 5000 ms"
+      },
+      {
+        "code": "weight_copying",
+        "status": "pass",
+        "detail": "0 near-identical validator pair(s)"
+      },
+      {
+        "code": "incentive_concentration",
+        "status": "pass",
+        "detail": "HHI 0.524, budget 0.6"
+      },
+      {
+        "code": "stake_whale",
+        "status": "warn",
+        "detail": "one validator holds 60.0% of stake"
+      }
+    ]
+  }
+}

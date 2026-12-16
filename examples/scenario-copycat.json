@@ -1,0 +1,1 @@
+{"kappa":0.5,"miners":[{"uid":10},{"uid":11},{"uid":12}],"name":"copycat and dead miner","validators":[{"stake":500,"uid":0,"weights":[0.8,0.2,0.0]},{"stake":300,"uid":1,"weights":[0.75,0.25,0.0]},{"stake":200,"uid":2,"weights":[0.8,0.2,0.0]}]}

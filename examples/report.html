@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Subnet Preflight report</title><style>
+:root{--ink:#1a1a1a;--muted:#5c5c5c;--line:#d9d9d9;--accent:#0f6e5c;
+--warn:#9a6700;--fail:#b3261e;--bg:#ffffff;--panel:#f6f6f6}
+*{box-sizing:border-box}body{margin:0;font:15px/1.55 -apple-system,Segoe UI,Roboto,sans-serif;
+color:var(--ink);background:var(--bg);overflow-wrap:anywhere}
+main{max-width:880px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:17px;margin:32px 0 10px}
+.sub{color:var(--muted);margin:0 0 24px}
+.verdict{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:600;
+border:1px solid var(--line)}
+.verdict.pass{color:var(--accent)}.verdict.warn{color:var(--warn)}.verdict.fail{color:var(--fail)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;padding:1px 10px;border-radius:999px;font-size:12px;
+font-weight:700;border:1px solid var(--line);white-space:nowrap}
+.pill.pass{color:var(--accent)}.pill.warn{color:var(--warn)}.pill.fail{color:var(--fail)}
+@media (max-width:600px){
+.gate-table thead{display:none}
+.gate-table tr{display:block;border:1px solid var(--line);border-radius:8px;
+padding:10px 12px;margin:0 0 10px}
+.gate-table td{display:block;border-bottom:none;padding:2px 0}
+}
+.bar{height:8px;background:var(--panel);border-radius:4px;min-width:60px}
+.bar i{display:block;height:8px;background:var(--accent);border-radius:4px}
+code{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+@media (prefers-color-scheme:dark){:root{--ink:#ececec;--muted:#a8a8a8;--line:#3a3a3a;
+--bg:#141414;--panel:#222222;--accent:#3ec9a7;--warn:#e3b341;--fail:#ff7b72}}
+</style></head><body><main><h1>Subnet Preflight report</h1><p><span class='verdict warn'>WARN</span></p><h2>Gate checks</h2><table class='gate-table'><thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead><tr><td title='weight_copying'>Weight copying</td><td><span class='pill pass'>PASS</span></td><td>0 near-identical validator pair(s)</td></tr><tr><td title='incentive_concentration'>Incentive concentration</td><td><span class='pill pass'>PASS</span></td><td>HHI 0.524, budget 0.6</td></tr><tr><td title='stake_whale'>Stake whale</td><td><span class='pill warn'>WARN</span></td><td>one validator holds 60.0% of stake</td></tr></table><h2>Simulated incentives: healthy subnet</h2><p class='sub'>HHI 0.524, Gini 0.386, 0 copy flag(s).</p><table><tr><th>Miner uid</th><th>Share</th><th class='num'>Incentive</th></tr><tr><td>10</td><td><div class='bar'><i style='width:68.4%'></i></div></td><td class='num'>68.42%</td></tr><tr><td>11</td><td><div class='bar'><i style='width:21.1%'></i></div></td><td class='num'>21.05%</td></tr><tr><td>12</td><td><div class='bar'><i style='width:10.5%'></i></div></td><td class='num'>10.53%</td></tr></table></main></body></html>
