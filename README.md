@@ -1,3 +1,5 @@
+<p align="center"><img src="logo.png" width="120" alt="Subnet Preflight logo"></p>
+
 # Subnet Preflight
 
 Testing and monitoring for Bittensor subnet developers, built for the 2026 Bittensor Global Hackathon, Developer Tools and Infrastructure track.
