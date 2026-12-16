@@ -1,0 +1,163 @@
+name: Subnet Preflight gate
+description: Probe a Subtensor endpoint and simulate a subnet scenario, verdict as exit code 0 pass, 1 warn, 2 fail. Optionally compare two scenarios and comment the result on a pull request.
+inputs:
+  scenario:
+    description: Path to the scenario JSON file in your repository. Empty skips the gate, for compare only use.
+    required: false
+    default: ""
+  endpoint:
+    description: Endpoint name (finney, lite, archive, test) or URL. Empty string skips the live probe.
+    required: false
+    default: finney
+  config:
+    description: Optional path to a gate config JSON file.
+    required: false
+    default: ""
+  require-scenario:
+    description: Fail instead of warn when no scenario is supplied.
+    required: false
+    default: "true"
+  compare-old:
+    description: Optional path to the before scenario JSON for a compare run.
+    required: false
+    default: ""
+  compare-new:
+    description: Optional path to the after scenario JSON for a compare run.
+    required: false
+    default: ""
+  comment-pr:
+    description: Post the compare markdown as a pull request comment. Needs pull-requests write permission and a token.
+    required: false
+    default: "false"
+  github-token:
+    description: Token used for the pull request comment, usually the workflow token.
+    required: false
+    default: ""
+outputs:
+  exit-code:
+    description: Worst exit code across gate and compare, 0 pass, 1 warn, 2 fail.
+    value: ${{ steps.result.outputs.exit-code }}
+  summary-written:
+    description: True when a markdown report was appended to the job summary.
+    value: ${{ steps.result.outputs.summary-written }}
+runs:
+  using: composite
+  steps:
+    - name: Validate Subnet Preflight inputs
+      shell: bash
+      env:
+        PREFLIGHT_SCENARIO: ${{ inputs.scenario }}
+        PREFLIGHT_OLD: ${{ inputs.compare-old }}
+        PREFLIGHT_NEW: ${{ inputs.compare-new }}
+        PREFLIGHT_COMMENT_PR: ${{ inputs.comment-pr }}
+      run: |
+        if [ -z "$PREFLIGHT_SCENARIO" ] && { [ -z "$PREFLIGHT_OLD" ] || [ -z "$PREFLIGHT_NEW" ]; }; then
+          echo "error: give a scenario, or both compare-old and compare-new" >&2
+          exit 2
+        fi
+        if { [ -n "$PREFLIGHT_OLD" ] && [ -z "$PREFLIGHT_NEW" ]; } || { [ -z "$PREFLIGHT_OLD" ] && [ -n "$PREFLIGHT_NEW" ]; }; then
+          echo "error: compare-old and compare-new must be given together" >&2
+          exit 2
+        fi
+        if [ "$PREFLIGHT_COMMENT_PR" = "true" ] && [ -z "$PREFLIGHT_OLD" ]; then
+          echo "error: comment-pr needs compare-old and compare-new" >&2
+          exit 2
+        fi
+    - name: Run Subnet Preflight gate
+      id: gate
+      if: inputs.scenario != ''
+      shell: bash
+      env:
+        PREFLIGHT_SCENARIO: ${{ inputs.scenario }}
+        PREFLIGHT_ENDPOINT: ${{ inputs.endpoint }}
+        PREFLIGHT_CONFIG: ${{ inputs.config }}
+        PREFLIGHT_REQUIRE_SCENARIO: ${{ inputs.require-scenario }}
+        PREFLIGHT_HOME: ${{ github.action_path }}
+      run: |
+        args=(gate --endpoint "$PREFLIGHT_ENDPOINT" --scenario "$PREFLIGHT_SCENARIO" --markdown "$RUNNER_TEMP/preflight-report.md")
+        if [ -n "$PREFLIGHT_CONFIG" ]; then
+          args+=(--config "$PREFLIGHT_CONFIG")
+        fi
+        if [ "$PREFLIGHT_REQUIRE_SCENARIO" = "true" ]; then
+          args+=(--require-scenario)
+        fi
+        rm -f "$RUNNER_TEMP/preflight-report.md"
+        set +e
+        PYTHONPATH="$PREFLIGHT_HOME" python3 -m preflight "${args[@]}"
+        code=$?
+        set -e
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        if [ -f "$RUNNER_TEMP/preflight-report.md" ]; then
+          cat "$RUNNER_TEMP/preflight-report.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "summary-written=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "summary-written=false" >> "$GITHUB_OUTPUT"
+        fi
+        exit "$code"
+    - name: Run Subnet Preflight compare
+      id: compare
+      if: ${{ !cancelled() && inputs.compare-old != '' && inputs.compare-new != '' }}
+      shell: bash
+      env:
+        PREFLIGHT_OLD: ${{ inputs.compare-old }}
+        PREFLIGHT_NEW: ${{ inputs.compare-new }}
+        PREFLIGHT_COMMENT_PR: ${{ inputs.comment-pr }}
+        PREFLIGHT_HOME: ${{ github.action_path }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+      run: |
+        rm -f "$RUNNER_TEMP/preflight-compare.md"
+        set +e
+        PYTHONPATH="$PREFLIGHT_HOME" python3 -m preflight compare "$PREFLIGHT_OLD" "$PREFLIGHT_NEW" --markdown "$RUNNER_TEMP/preflight-compare.md" > "$RUNNER_TEMP/preflight-compare.json"
+        code=$?
+        set -e
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        if [ -f "$RUNNER_TEMP/preflight-compare.md" ]; then
+          cat "$RUNNER_TEMP/preflight-compare.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "summary-written=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "summary-written=false" >> "$GITHUB_OUTPUT"
+        fi
+        if [ "$code" -eq 0 ] && [ "$PREFLIGHT_COMMENT_PR" = "true" ]; then
+          if [ -n "$PR_NUMBER" ]; then
+            # One marker comment, updated in place, truncated to fit.
+            # Fork pull requests get a read only token; warn instead of
+            # failing a compare that already succeeded and summarized.
+            { echo "<!-- subnet-preflight-compare -->"; head -c 60000 "$RUNNER_TEMP/preflight-compare.md"; } > "$RUNNER_TEMP/preflight-comment.md"
+            existing="$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate --jq '[.[] | select(.body | startswith("<!-- subnet-preflight-compare -->"))][0].id // empty' 2>/dev/null || true)"
+            if [ -n "$existing" ]; then
+              gh api -X PATCH "repos/$REPO/issues/comments/$existing" -F "body=@$RUNNER_TEMP/preflight-comment.md" > /dev/null                 || echo "warning: could not update the compare comment, likely a fork pull request token"
+            else
+              gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/preflight-comment.md"                 || echo "warning: could not post the compare comment, likely a fork pull request token"
+            fi
+          else
+            echo "comment-pr is true but this is not a pull request event, skipping comment"
+          fi
+        fi
+        exit "$code"
+    - name: Combine Subnet Preflight outputs
+      id: result
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        GATE_CODE: ${{ steps.gate.outputs.exit-code }}
+        COMPARE_CODE: ${{ steps.compare.outputs.exit-code }}
+        GATE_SUMMARY: ${{ steps.gate.outputs.summary-written }}
+        COMPARE_SUMMARY: ${{ steps.compare.outputs.summary-written }}
+      run: |
+        code=0
+        for value in "$GATE_CODE" "$COMPARE_CODE"; do
+          if [ -n "$value" ] && [ "$value" -gt "$code" ]; then
+            code="$value"
+          fi
+        done
+        if [ -z "$GATE_CODE" ] && [ -z "$COMPARE_CODE" ]; then
+          code=2
+        fi
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        if [ "$GATE_SUMMARY" = "true" ] || [ "$COMPARE_SUMMARY" = "true" ]; then
+          echo "summary-written=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "summary-written=false" >> "$GITHUB_OUTPUT"
+        fi
