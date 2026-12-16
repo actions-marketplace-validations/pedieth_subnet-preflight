@@ -17,6 +17,10 @@ inputs:
     description: Fail instead of warn when no scenario is supplied.
     required: false
     default: "true"
+  fail-on-warn:
+    description: Fail the step on a warn verdict (exit 1). Set false to let warn pass the step while the exit-code output still reports 1. A fail verdict (exit 2) always fails the step.
+    required: false
+    default: "true"
   compare-old:
     description: Optional path to the before scenario JSON for a compare run.
     required: false
@@ -50,7 +54,12 @@ runs:
         PREFLIGHT_OLD: ${{ inputs.compare-old }}
         PREFLIGHT_NEW: ${{ inputs.compare-new }}
         PREFLIGHT_COMMENT_PR: ${{ inputs.comment-pr }}
+        PREFLIGHT_FAIL_ON_WARN: ${{ inputs.fail-on-warn }}
       run: |
+        if [ "$PREFLIGHT_FAIL_ON_WARN" != "true" ] && [ "$PREFLIGHT_FAIL_ON_WARN" != "false" ]; then
+          echo "error: fail-on-warn must be true or false" >&2
+          exit 2
+        fi
         if [ -z "$PREFLIGHT_SCENARIO" ] && { [ -z "$PREFLIGHT_OLD" ] || [ -z "$PREFLIGHT_NEW" ]; }; then
           echo "error: give a scenario, or both compare-old and compare-new" >&2
           exit 2
@@ -72,6 +81,7 @@ runs:
         PREFLIGHT_ENDPOINT: ${{ inputs.endpoint }}
         PREFLIGHT_CONFIG: ${{ inputs.config }}
         PREFLIGHT_REQUIRE_SCENARIO: ${{ inputs.require-scenario }}
+        PREFLIGHT_FAIL_ON_WARN: ${{ inputs.fail-on-warn }}
         PREFLIGHT_HOME: ${{ github.action_path }}
       run: |
         args=(gate --endpoint "$PREFLIGHT_ENDPOINT" --scenario "$PREFLIGHT_SCENARIO" --markdown "$RUNNER_TEMP/preflight-report.md")
@@ -93,6 +103,9 @@ runs:
         else
           echo "summary-written=false" >> "$GITHUB_OUTPUT"
         fi
+        if [ "$code" -eq 1 ] && [ "$PREFLIGHT_FAIL_ON_WARN" = "false" ]; then
+          exit 0
+        fi
         exit "$code"
     - name: Run Subnet Preflight compare
       id: compare
@@ -102,6 +115,7 @@ runs:
         PREFLIGHT_OLD: ${{ inputs.compare-old }}
         PREFLIGHT_NEW: ${{ inputs.compare-new }}
         PREFLIGHT_COMMENT_PR: ${{ inputs.comment-pr }}
+        PREFLIGHT_FAIL_ON_WARN: ${{ inputs.fail-on-warn }}
         PREFLIGHT_HOME: ${{ github.action_path }}
         GH_TOKEN: ${{ inputs.github-token }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -134,6 +148,9 @@ runs:
           else
             echo "comment-pr is true but this is not a pull request event, skipping comment"
           fi
+        fi
+        if [ "$code" -eq 1 ] && [ "$PREFLIGHT_FAIL_ON_WARN" = "false" ]; then
+          exit 0
         fi
         exit "$code"
     - name: Combine Subnet Preflight outputs

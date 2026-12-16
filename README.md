@@ -56,6 +56,9 @@ build:
 `endpoint: ""` skips the live probe and gates on the scenario alone,
 which keeps CI green through a transient endpoint outage. The action
 exposes `exit-code` and `summary-written` outputs for later steps.
+Set `fail-on-warn: "false"` to let a warn verdict pass the step while
+the `exit-code` output still reports 1; a fail verdict still fails
+the step.
 
 ## Why this gap
 
