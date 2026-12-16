@@ -21,26 +21,27 @@ jobs:
         with:
           python-version: "3.12"
       # The healthy example warns on stake concentration, so the gate
-      # is expected to exit 1. Continue on error only so the next step
-      # can assert that exact outcome instead of masking a real failure.
+      # verdict is warn with exit code 1. Allow that warn through the
+      # step so the next step can assert the exact outputs; a fail
+      # verdict (exit 2) or a crash still fails this job.
       - name: Run the action under test
         id: preflight
         uses: ./
-        continue-on-error: true
         with:
           scenario: examples/scenario-healthy.json
           endpoint: ""
+          fail-on-warn: "false"
       - name: Verify warn exit and summary
         env:
           ACTION_OUTCOME: ${{ steps.preflight.outcome }}
           ACTION_EXIT_CODE: ${{ steps.preflight.outputs.exit-code }}
           ACTION_SUMMARY_WRITTEN: ${{ steps.preflight.outputs.summary-written }}
         run: |
-          test "$ACTION_OUTCOME" = "failure"
+          test "$ACTION_OUTCOME" = "success"
           test "$ACTION_EXIT_CODE" = "1"
           test "$ACTION_SUMMARY_WRITTEN" = "true"
           grep -q "Verdict: \*\*WARN\*\*" "$RUNNER_TEMP/preflight-report.md"
-          grep -q "stake_whale" "$RUNNER_TEMP/preflight-report.md"
+          grep -qF 'stake\_whale' "$RUNNER_TEMP/preflight-report.md"
   compare:
     runs-on: ubuntu-latest
     steps:
