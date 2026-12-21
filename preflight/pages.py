@@ -491,10 +491,34 @@ def _index_page(body):
 
 
 _RANK_CSS = """
-.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
-.rank td a{color:var(--ink);font-weight:600}
-.rank th.num,.rank td.num{text-align:right;white-space:nowrap}
-@media (max-width:600px){.rank .opt{display:none}}
+.summary{display:grid;grid-template-columns:minmax(180px,.8fr) 1.2fr;background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:16px 0 8px;overflow:hidden}
+.summary-main{padding:16px 18px;border-right:1px solid var(--line)}
+.summary-num{display:block;font-size:30px;line-height:1;font-weight:750;font-variant-numeric:tabular-nums}
+.summary-label{display:block;color:var(--muted);font-size:13px;margin-top:5px}
+.summary-verdicts{margin:10px 0 0;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.summary-verdicts .fail{color:var(--fail)}.summary-verdicts .warn{color:var(--warn)}.summary-verdicts .pass{color:var(--accent)}
+.summary-signals{margin:0;padding:8px 18px;display:grid;align-content:center}
+.summary-signals div{display:flex;justify-content:space-between;gap:16px;align-items:baseline;padding:8px 0}
+.summary-signals div+div{border-top:1px solid var(--line)}
+.summary-signals dt{color:var(--muted);font-size:14px}
+.summary-signals dd{margin:0;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+@media (max-width:600px){.summary{grid-template-columns:1fr}.summary-main{padding:14px 16px;border-right:0;border-bottom:1px solid var(--line)}.summary-signals{padding:4px 16px}}
+.table-wrap{overflow-x:hidden}
+.rank{table-layout:fixed;width:100%}
+.rank th:nth-child(1){width:7%}.rank th:nth-child(2){width:17%}
+.rank th:nth-child(3){width:14%}.rank th:nth-child(4){width:18%}
+.rank th:nth-child(5){width:14%}.rank th:nth-child(6){width:9%}
+.rank th:nth-child(7){width:10%}.rank th:nth-child(8){width:11%}
+.rank td a{color:var(--ink);font-weight:600;white-space:nowrap;overflow-wrap:normal}
+.rank th,.rank td{overflow-wrap:normal}
+.rank th.num,.rank td.num{text-align:right}.rank td.num{white-space:nowrap}
+.rank .short{display:none}
+@media (max-width:600px){.rank{font-size:12.5px}.rank .opt{display:none}
+.rank th:nth-child(1){width:10%}.rank th:nth-child(2){width:27%}
+.rank th:nth-child(3){width:21%}.rank th:nth-child(4){width:21%}
+.rank th:nth-child(5){width:21%}
+.rank th,.rank td{padding:8px 3px}.pill{padding:1px 6px;font-size:11px}
+.rank .full{display:none}.rank .short{display:inline}}
 """
 
 
@@ -523,18 +547,28 @@ def _render_ranking_html(scenarios, skipped):
                      if isinstance((s.get("source") or {}).get("block"), int)})
     block_note = f" at block {blocks[-1]}" if blocks else ""
 
-    tiles = (
-        "<div class='tiles'>"
-        f"<div class='tile'><span class='tile-num'>{len(rows)}</span><span class='tile-label'>subnets scored</span></div>"
-        f"<div class='tile'><span class='tile-num'>{counts['fail']} / {counts['warn']} / {counts['pass']}</span><span class='tile-label'>fail / warn / pass</span></div>"
-        f"<div class='tile'><span class='tile-num'>{whales}</span><span class='tile-label'>one validator over 50% stake</span></div>"
-        f"<div class='tile'><span class='tile-num'>{copy}</span><span class='tile-label'>with near-identical validators</span></div>"
-        "</div>"
+    summary = (
+        "<section class='summary' aria-label='Scan summary'>"
+        "<div class='summary-main'>"
+        f"<span class='summary-num'>{len(rows)}</span>"
+        "<span class='summary-label'>subnets scored</span>"
+        "<p class='summary-verdicts'>"
+        f"<span class='fail'>{counts['fail']} fail</span> · "
+        f"<span class='warn'>{counts['warn']} warn</span> · "
+        f"<span class='pass'>{counts['pass']} pass</span></p></div>"
+        "<dl class='summary-signals'>"
+        f"<div><dt>Subnets with one validator over 50% stake</dt><dd>{whales}</dd></div>"
+        f"<div><dt>Subnets with near-identical validators</dt><dd>{copy}</dd></div>"
+        "</dl></section>"
     )
+    normalized_rows = [
+        row for row in rows if row.get("chain_incentive_normalized")
+    ]
     if total:
         headline = (
-            f"<p class='headline'>The simulator matched on-chain incentive on "
-            f"{full} of {len(matched)} subnets exactly, {agree:,} of {total:,} miners overall.</p>"
+            f"<p class='headline'>Simulator matched the on-chain "
+            f"zero-incentive set exactly on {full} of {len(matched)} subnets "
+            f"({agree:,} of {total:,} miners).</p>"
         )
     else:
         headline = ""
@@ -543,6 +577,8 @@ def _render_ranking_html(scenarios, skipped):
         netuid = row["netuid"]
         match = (f"{row['chain_match']}/{row['chain_miners']}"
                  if isinstance(row["chain_match"], int) and row["chain_miners"] else "-")
+        if row.get("chain_incentive_normalized"):
+            match += " *"
         body_rows.append(
             "<tr>"
             f"<td class='num'>{position}</td>"
@@ -558,7 +594,10 @@ def _render_ranking_html(scenarios, skipped):
     table = (
         "<div class='table-wrap'><table class='rank'><thead><tr>"
         "<th class='num'>#</th><th>Subnet</th><th>Verdict</th>"
-        "<th class='num'>Top validator stake</th><th class='num'>Top miner</th>"
+        "<th class='num'><span class='full'>Top validator stake</span>"
+        "<span class='short'>Validator</span></th>"
+        "<th class='num'><span class='full'>Top miner</span>"
+        "<span class='short'>Miner</span></th>"
         "<th class='num opt'>HHI</th><th class='num opt'>Copy pairs</th>"
         "<th class='num opt'>Chain match</th>"
         f"</tr></thead><tbody>{''.join(body_rows)}</tbody></table></div>"
@@ -575,9 +614,15 @@ def _render_ranking_html(scenarios, skipped):
         )
     body = (
         "<h1>Every live subnet, ranked by risk</h1>"
-        f"<p class='sub'>Daily scan of all live Bittensor subnets{_esc(block_note)}, "
-        "riskiest first: verdict, then stake concentration, then incentive concentration. "
-        "Pick a subnet for copy clusters, stress tests and dividends.</p>"
-        + headline + tiles + "<h2>Ranking</h2>" + table + skipped_html
+        f"<p class='sub'>Daily scan{_esc(block_note)}, riskiest first. "
+        "Pick a subnet for details.</p>"
+        + headline + summary + "<h2>Ranking</h2>" + table
+        + (
+            "<p class='sub'>* Chain incentive did not total 100% on "
+            f"{len(normalized_rows)} subnet(s), so it was normalized "
+            "before comparison. Each subnet page records its raw total.</p>"
+            if normalized_rows else ""
+        )
+        + skipped_html
     )
     return _index_page(body)

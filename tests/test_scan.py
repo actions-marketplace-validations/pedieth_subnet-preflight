@@ -86,6 +86,24 @@ class Scan(unittest.TestCase):
         self.assertEqual([s["netuid"] for s in skipped], [5, 6])
         self.assertIn(0.1, sleeps)
 
+    def test_partial_chain_incentive_subnet_is_scored_not_skipped(self):
+        def fetch(url, netuid):
+            return [
+                neuron(0, netuid, permit=True, stake=10**12,
+                       weights=[(1, 65535)], incentive=16384),
+                neuron(1, netuid, incentive=16384),
+                neuron(2, netuid),
+            ]
+        (scenarios, skipped), _ = self.run_scan(fetch, [101])
+        self.assertEqual(skipped, [])
+        self.assertEqual([s["source"]["netuid"] for s in scenarios], [101])
+        self.assertAlmostEqual(
+            scenarios[0]["source"]["chain_incentive_total"], 0.5, places=3
+        )
+        row = rank(scenarios)[0]
+        self.assertTrue(row["chain_incentive_normalized"])
+        self.assertAlmostEqual(row["raw_chain_incentive_total"], 0.5, places=3)
+
     def test_other_rpc_error_is_recorded_not_retried(self):
         calls = {"n": 0}
 
@@ -119,9 +137,50 @@ class Ranking(unittest.TestCase):
         self.assertIn("theme-toggle", page)
         self.assertNotIn("class='card'", page)
 
+    def test_ranking_summary_merges_duplicate_looking_stat_cards(self):
+        page = render_index_html(many(8))
+        self.assertEqual(page.count("class='summary'"), 1)
+        self.assertNotIn("class='tile'", page)
+        self.assertIn("subnets scored", page)
+        self.assertIn("<span class='fail'>0 fail</span>", page)
+        self.assertIn("<span class='warn'>8 warn</span>", page)
+        self.assertIn("<span class='pass'>0 pass</span>", page)
+        self.assertIn(
+            "<dt>Subnets with one validator over 50% stake</dt><dd>8</dd>",
+            page,
+        )
+        self.assertIn(
+            "<dt>Subnets with near-identical validators</dt><dd>0</dd>",
+            page,
+        )
+        self.assertIn("Daily scan at block 108, riskiest first.", page)
+        self.assertNotIn("stake concentration, then incentive concentration", page)
+        self.assertIn(".summary{display:grid", page)
+        self.assertIn("@media (max-width:600px){.summary{grid-template-columns:1fr}", page)
+
+    def test_ranking_table_fits_phone_without_vertical_subnet_label(self):
+        page = render_index_html(many(8))
+        self.assertIn(".rank{table-layout:fixed;width:100%}", page)
+        self.assertIn("white-space:nowrap;overflow-wrap:normal}", page)
+        self.assertIn("<span class='short'>Validator</span>", page)
+        self.assertIn("<span class='short'>Miner</span>", page)
+        self.assertIn(".table-wrap{overflow-x:hidden}", page)
+        self.assertIn("@media (max-width:600px){.rank{font-size:12.5px}", page)
+        self.assertIn(".rank th:nth-child(2){width:27%}", page)
+
     def test_index_keeps_cards_for_few_subnets(self):
         page = render_index_html(many(2))
         self.assertIn("class='card'", page)
+
+    def test_index_discloses_normalized_chain_incentive(self):
+        scenarios = many(8)
+        for scenario in scenarios:
+            for miner in scenario["miners"]:
+                miner["chain_incentive"] = 0.5 / len(scenario["miners"])
+        page = render_index_html(scenarios)
+        self.assertIn("zero-incentive set", page)
+        self.assertIn("did not total 100%", page)
+        self.assertIn("normalized before comparison", page)
 
     def test_skipped_listed_and_escaped(self):
         page = render_index_html(many(2), [{"netuid": 0, "reason": "<b>no weights</b>"}])
