@@ -129,6 +129,24 @@ class Ranking(unittest.TestCase):
             self.assertIn(row["verdict"], ("pass", "warn", "fail"))
             self.assertTrue(0 <= row["whale_share"] <= 1)
 
+    def test_rank_uses_combined_risk_not_stake_alone(self):
+        low_stake_bad = {"netuid": 1, "verdict": "warn", "validators": 13,
+                         "whale_share": 0.26, "hhi": 1.0, "copy_pairs": 78}
+        high_stake_ok = {"netuid": 2, "verdict": "warn", "validators": 13,
+                         "whale_share": 0.6, "hhi": 0.05, "copy_pairs": 0}
+        rows = sorted([high_stake_ok, low_stake_bad], key=risk_key)
+        self.assertEqual(rows[0]["netuid"], 1)
+
+    def test_risk_bands(self):
+        from preflight.scan import risk_level
+        self.assertEqual(risk_level(0.9), "high")
+        self.assertEqual(risk_level(0.75), "high")
+        self.assertEqual(risk_level(0.5), "medium")
+        self.assertEqual(risk_level(0.2), "low")
+        for row in rank(many(3)):
+            self.assertIn(row["risk"], ("high", "medium", "low"))
+            self.assertTrue(0 <= row["risk_score"] <= 1)
+
     def test_index_switches_to_ranking_for_many_subnets(self):
         page = render_index_html(many(8))
         self.assertIn("ranked by risk", page)
@@ -142,9 +160,7 @@ class Ranking(unittest.TestCase):
         self.assertEqual(page.count("class='summary'"), 1)
         self.assertNotIn("class='tile'", page)
         self.assertIn("subnets scored", page)
-        self.assertIn("<span class='fail'>0 fail</span>", page)
-        self.assertIn("<span class='warn'>8 warn</span>", page)
-        self.assertIn("<span class='pass'>0 pass</span>", page)
+        self.assertRegex(page, r"<span class='fail'>\d+ high</span> · <span class='warn'>\d+ medium</span> · <span class='pass'>\d+ low risk</span>")
         self.assertIn(
             "<dt>Subnets with one validator over 50% stake</dt><dd>8</dd>",
             page,

@@ -122,7 +122,7 @@ def summarize(scenario):
     top = max((m["incentive"] for m in miners), default=0.0)
     zero = sum(1 for m in miners if m["incentive"] <= 0)
     comparison = result.get("chain_comparison") or {}
-    return {
+    row = {
         "netuid": source.get("netuid"),
         "verdict": verdict,
         "validators": len(result["validators"]),
@@ -141,11 +141,41 @@ def summarize(scenario):
             "chain_incentive_normalized", False
         ),
     }
+    row["risk_score"] = round(risk_score(row), 4)
+    row["risk"] = risk_level(row["risk_score"])
+    return row
+
+
+def risk_score(row):
+    """0 to 1, higher is riskier: mean of validator stake share, incentive
+    concentration (HHI) and the share of validator pairs that look copied."""
+    n = row.get("validators") or 0
+    pairs = n * (n - 1) / 2
+    copy_frac = min(1.0, row["copy_pairs"] / pairs) if pairs else 0.0
+    return (row["whale_share"] + row["hhi"] + copy_frac) / 3
+
+
+# Live-dashboard risk bands. The CI gate verdict is a pre-launch check and
+# warns on almost every live subnet (winner-take-all incentive and
+# converging validators are normal there), so the dashboard ranks and
+# labels live subnets by the combined score instead.
+HIGH_RISK = 0.75
+MEDIUM_RISK = 0.45
+
+
+def risk_level(score):
+    if score >= HIGH_RISK:
+        return "high"
+    if score >= MEDIUM_RISK:
+        return "medium"
+    return "low"
 
 
 def risk_key(row):
-    """Sort key, riskiest first: verdict, then whale, then concentration."""
+    """Sort key, riskiest first: the combined risk score, then gate verdict,
+    whale share and concentration as tie breaks."""
     return (
+        -round(risk_score(row), 6),
         -_VERDICT_RANK.get(row["verdict"], 0),
         -row["whale_share"],
         -row["hhi"],
